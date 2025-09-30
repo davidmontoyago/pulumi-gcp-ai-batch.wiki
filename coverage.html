@@ -1,0 +1,983 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>gcp: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/aibatch.go (87.5%)</option>
+				
+				<option value="file1">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/config/env.go (100.0%)</option>
+				
+				<option value="file2">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/job.go (90.5%)</option>
+				
+				<option value="file3">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/modelbucket.go (87.5%)</option>
+				
+				<option value="file4">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/modeldeploy.go (83.3%)</option>
+				
+				<option value="file5">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/modeliam.go (73.1%)</option>
+				
+				<option value="file6">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/pulumi.go (100.0%)</option>
+				
+				<option value="file7">github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp/registryiam.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">no coverage</span>
+				<span class="cov1">low coverage</span>
+				<span class="cov2">*</span>
+				<span class="cov3">*</span>
+				<span class="cov4">*</span>
+				<span class="cov5">*</span>
+				<span class="cov6">*</span>
+				<span class="cov7">*</span>
+				<span class="cov8">*</span>
+				<span class="cov9">*</span>
+				<span class="cov10">high coverage</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">// Package gcp provides Google Cloud Platform infrastructure components for Vertex AI Batch Prediction Jobs.
+package gcp
+
+import (
+        "fmt"
+
+        namer "github.com/davidmontoyago/commodity-namer"
+        vertexmodeldeployment "github.com/davidmontoyago/pulumi-gcp-vertex-model-deployment/sdk/go/pulumi-gcp-vertex-model-deployment/resources"
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/artifactregistry"
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/projects"
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/storage"
+        v1 "github.com/pulumi/pulumi-google-native/sdk/go/google/aiplatform/v1"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// AIBatch represents a GCP Vertex AI Model Deployment and Batch Prediction Job.
+type AIBatch struct {
+        pulumi.ResourceState
+        namer.Namer
+
+        Project                           string
+        Region                            string
+        ModelImageURL                     pulumi.StringOutput
+        ModelDir                          string
+        ModelName                         string
+        ModelPredictionInputSchemaPath    string
+        ModelPredictionOutputSchemaPath   string
+        ModelPredictionBehaviorSchemaPath string
+        ModelBucketBasePath               string
+        MachineType                       pulumi.StringOutput
+        JobDisplayName                    pulumi.StringOutput
+        ModelDisplayName                  pulumi.StringOutput
+
+        // Batch prediction job specific fields
+        InputDataPath        pulumi.StringOutput
+        InputFormat          pulumi.StringOutput
+        InputFileName        pulumi.StringOutput
+        OutputDataPath       pulumi.StringOutput
+        OutputFormat         pulumi.StringOutput
+        StartingReplicaCount pulumi.IntOutput
+        MaxReplicaCount      pulumi.IntOutput
+        BatchSize            pulumi.IntOutput
+        AcceleratorType      pulumi.StringOutput
+        AcceleratorCount     pulumi.IntOutput
+        Labels               map[string]string
+
+        inputDataLocalDir  string
+        inputDataTargetDir string
+
+        retainJobOnDelete bool
+
+        // Core resources
+        modelServiceAccountEmail pulumi.StringOutput
+        batchPredictionJob       *v1.BatchPredictionJob
+        artifactsBucket          *storage.Bucket
+        modelDeployment          *vertexmodeldeployment.VertexModelDeployment
+        uploadedModelFiles       pulumi.StringArrayOutput
+        jobState                 pulumi.StringOutput
+
+        // IAM bindings for the model service account
+        iamMembers    []*projects.IAMMember
+        repoIamMember *artifactregistry.RepositoryIamMember
+}
+
+// NewAIBatch creates a new AIBatch instance with the provided configuration.
+func NewAIBatch(ctx *pulumi.Context, name string, args *AIBatchArgs, opts ...pulumi.ResourceOption) (*AIBatch, error) <span class="cov10" title="10">{
+        if args.Project == "" </span><span class="cov1" title="1">{
+                return nil, fmt.Errorf("project is required")
+        }</span>
+        <span class="cov9" title="9">if args.Region == "" </span><span class="cov1" title="1">{
+                return nil, fmt.Errorf("region is required")
+        }</span>
+        <span class="cov9" title="8">if args.ModelDir == "" &amp;&amp; args.ModelName == "" </span><span class="cov1" title="1">{
+                return nil, fmt.Errorf("one of model directory or model name is required")
+        }</span>
+
+        <span class="cov8" title="7">if args.ModelDir != "" </span><span class="cov8" title="6">{
+                if args.ModelPredictionInputSchemaPath == "" </span><span class="cov1" title="1">{
+                        return nil, fmt.Errorf("model prediction input schema path is required")
+                }</span>
+                <span class="cov7" title="5">if args.ModelPredictionOutputSchemaPath == "" </span><span class="cov1" title="1">{
+                        return nil, fmt.Errorf("model prediction output schema path is required")
+                }</span>
+        }
+
+        <span class="cov7" title="5">if args.ModelBucketBasePath == "" </span><span class="cov7" title="5">{
+                args.ModelBucketBasePath = "model"
+        }</span>
+
+        // Model input data defaults
+        <span class="cov7" title="5">if args.InputDataPath == "" </span><span class="cov0" title="0">{
+                args.InputDataPath = "inputs"
+        }</span>
+        <span class="cov7" title="5">if args.InputFileName == "" </span><span class="cov7" title="5">{
+                args.InputFileName = "*.jsonl"
+        }</span>
+        <span class="cov7" title="5">if args.InputFormat == "" </span><span class="cov5" title="3">{
+                args.InputFormat = "jsonl"
+        }</span>
+
+        <span class="cov7" title="5">AIBatch := &amp;AIBatch{
+                Namer:                             namer.New(name, namer.WithReplace()),
+                Project:                           args.Project,
+                Region:                            args.Region,
+                ModelDir:                          args.ModelDir,
+                ModelName:                         args.ModelName,
+                ModelPredictionInputSchemaPath:    args.ModelPredictionInputSchemaPath,
+                ModelPredictionOutputSchemaPath:   args.ModelPredictionOutputSchemaPath,
+                ModelPredictionBehaviorSchemaPath: args.ModelPredictionBehaviorSchemaPath,
+                ModelBucketBasePath:               args.ModelBucketBasePath,
+
+                // Default to the latest TensorFlow 2.15 CPU prediction container
+                ModelImageURL:    setDefaultString(args.ModelImageURL, "us-docker.pkg.dev/vertex-ai/prediction/tf2-cpu.2-15:latest"),
+                MachineType:      setDefaultString(args.MachineType, "n1-highmem-4"),
+                JobDisplayName:   setDefaultString(args.JobDisplayName, name),
+                ModelDisplayName: setDefaultString(args.ModelDisplayName, name+"-model"),
+
+                // Model input data
+                InputDataPath: pulumi.String(args.InputDataPath).ToStringOutput(),
+                InputFormat:   pulumi.String(args.InputFormat).ToStringOutput(),
+                InputFileName: pulumi.String(args.InputFileName).ToStringOutput(),
+
+                // Batch prediction job specific defaults
+                OutputDataPath:       setDefaultString(args.OutputDataPath, "predictions/"),
+                OutputFormat:         setDefaultString(args.OutputFormat, "jsonl"),
+                StartingReplicaCount: setDefaultInt(args.StartingReplicaCount, 1),
+                MaxReplicaCount:      setDefaultInt(args.MaxReplicaCount, 3),
+                BatchSize:            setDefaultInt(args.BatchSize, 0), // 0 means auto-configure
+                AcceleratorType:      setDefaultString(args.AcceleratorType, "ACCELERATOR_TYPE_UNSPECIFIED"),
+                AcceleratorCount:     setDefaultInt(args.AcceleratorCount, 1),
+                Labels:               args.Labels,
+
+                // Initial job state until we create the job
+                jobState: pulumi.String("").ToStringOutput(),
+
+                inputDataLocalDir:  args.InputDataPath,
+                inputDataTargetDir: "inputs", // Upload input data to a separate "inputs" directory in bucket
+
+                retainJobOnDelete: args.RetainJobOnDelete,
+        }
+
+        err := ctx.RegisterComponentResource("pulumi-ai-batch:gcp:AIBatch", name, AIBatch, opts...)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to register component resource: %w", err)
+        }</span>
+
+        // Deploy the infrastructure
+        <span class="cov7" title="5">err = AIBatch.deploy(ctx, args)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to deploy AI batch: %w", err)
+        }</span>
+
+        // Prepare resource outputs
+        <span class="cov7" title="5">outputs := pulumi.Map{
+                "vertex_ai_batch_model_service_account_email": AIBatch.modelServiceAccountEmail,
+                "vertex_ai_batch_job_id":                      AIBatch.batchPredictionJob.ID(),
+                "vertex_ai_batch_job_name":                    AIBatch.batchPredictionJob.Name,
+                "vertex_ai_batch_job_display_name":            AIBatch.batchPredictionJob.DisplayName,
+                "vertex_ai_batch_job_state":                   AIBatch.batchPredictionJob.State,
+                "vertex_ai_batch_artifacts_bucket_name":       AIBatch.artifactsBucket.Name,
+                "vertex_ai_batch_uploaded_model_files":        AIBatch.uploadedModelFiles,
+                "vertex_ai_batch_input_data_uri":              AIBatch.InputDataPath,
+                "vertex_ai_batch_output_data_uri_prefix":      AIBatch.OutputDataPath,
+        }
+
+        // Add model deployment specific outputs only if model deployment exists
+        if AIBatch.modelDeployment != nil </span><span class="cov6" title="4">{
+                outputs["vertex_ai_batch_model_image_url"] = AIBatch.modelDeployment.ModelImageUrl
+                outputs["vertex_ai_batch_model_artifacts_bucket_uri"] = AIBatch.modelDeployment.ModelArtifactsBucketUri
+                outputs["vertex_ai_batch_model_deployment_id"] = AIBatch.modelDeployment.ID()
+                outputs["vertex_ai_batch_deployed_model_id"] = AIBatch.modelDeployment.DeployedModelId
+                outputs["vertex_ai_batch_model_prediction_input_schema_uri"] = AIBatch.modelDeployment.ModelPredictionInputSchemaUri
+                outputs["vertex_ai_batch_model_prediction_output_schema_uri"] = AIBatch.modelDeployment.ModelPredictionOutputSchemaUri
+                outputs["vertex_ai_batch_model_prediction_behavior_schema_uri"] = AIBatch.modelDeployment.ModelPredictionBehaviorSchemaUri
+        }</span>
+
+        <span class="cov7" title="5">err = ctx.RegisterResourceOutputs(AIBatch, outputs)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to register resource outputs: %w", err)
+        }</span>
+
+        <span class="cov7" title="5">return AIBatch, nil</span>
+}
+
+// deploy provisions all the resources for the Vertex AI Batch Prediction Job.
+func (v *AIBatch) deploy(ctx *pulumi.Context, args *AIBatchArgs) error <span class="cov7" title="5">{
+
+        isCustomModel := args.ModelDir != ""
+
+        var modelServiceAccountEmail pulumi.StringOutput
+        if isCustomModel </span><span class="cov6" title="4">{
+                // Custom model. Run it with custom GSA.
+
+                // Create service account for the model deployment
+                modelServiceAccountEmail, iamMembers, repoIamMember, err := v.setupCustomModelIAM(ctx, args)
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("failed to setup custom model IAM: %w", err)
+                }</span>
+                <span class="cov6" title="4">v.modelServiceAccountEmail = modelServiceAccountEmail
+                v.iamMembers = iamMembers
+                v.repoIamMember = repoIamMember</span>
+        }
+        // Else, it's a model from the garden. We have to run it with the default agent GSA,
+        // otherwise the internal endpoint automation fails with missing permissions
+        // ('storage.objects.list') error on bucket "vertex-model-garden-restricted-us".
+
+        // Upload model artifacts (including schemas) to bucket
+        <span class="cov7" title="5">modelArtifactsURI, uploadedModelArtifacts, err := v.setupModelBucket(ctx, args.ModelDir, args.ModelBucketBasePath, args.Labels)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("failed to upload model to bucket: %w", err)
+        }</span>
+
+        // Upload input data to bucket
+        <span class="cov7" title="5">inputDataBucketURI, uploadedDataObjects, err := v.uploadInputDataToBucket(ctx, v.inputDataLocalDir, v.inputDataTargetDir)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("failed to upload input data to bucket: %w", err)
+        }</span>
+
+        // Collect uploaded data file names for outputs
+        <span class="cov7" title="5">v.uploadedModelFiles = collectBucketObjectNames(uploadedModelArtifacts, uploadedDataObjects)
+
+        var modelDeployment *vertexmodeldeployment.VertexModelDeployment
+        if isCustomModel </span><span class="cov6" title="4">{
+                // Upload the model to the model registry and get a model ID for the job
+                modelDeployment, err = v.deployModel(ctx, modelArtifactsURI, modelServiceAccountEmail, uploadedModelArtifacts)
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("failed to deploy model /o\\: %w", err)
+                }</span>
+                <span class="cov6" title="4">v.modelDeployment = modelDeployment</span>
+        }
+
+        // Create the batch prediction job
+        <span class="cov7" title="5">batchPredictionJob, err := v.createBatchPredictionJob(ctx, modelDeployment, inputDataBucketURI, modelServiceAccountEmail)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("failed to create batch prediction job: %w", err)
+        }</span>
+        // track the job state to retry on failure
+        <span class="cov7" title="5">v.batchPredictionJob = batchPredictionJob
+        v.jobState = batchPredictionJob.State
+
+        return nil</span>
+}
+
+// Getter methods for accessing internal resources
+
+// GetModelServiceAccountEmail returns the model service account email.
+func (v *AIBatch) GetModelServiceAccountEmail() pulumi.StringOutput <span class="cov3" title="2">{
+        return v.modelServiceAccountEmail
+}</span>
+
+// GetBatchPredictionJob returns the Vertex AI Batch Prediction Job resource.
+func (v *AIBatch) GetBatchPredictionJob() *v1.BatchPredictionJob <span class="cov8" title="7">{
+        return v.batchPredictionJob
+}</span>
+
+// GetModelDeployment returns the Vertex AI Model Deployment resource.
+func (v *AIBatch) GetModelDeployment() *vertexmodeldeployment.VertexModelDeployment <span class="cov5" title="3">{
+        return v.modelDeployment
+}</span>
+
+// GetIAMMembers returns the IAM member resources.
+func (v *AIBatch) GetIAMMembers() []*projects.IAMMember <span class="cov3" title="2">{
+        return v.iamMembers
+}</span>
+
+// GetUploadedModelArtifacts returns the array of uploaded model artifact names.
+func (v *AIBatch) GetUploadedModelArtifacts() pulumi.StringArrayOutput <span class="cov5" title="3">{
+        return v.uploadedModelFiles
+}</span>
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">// Package config provides an environment config helper
+package config
+
+import (
+        "fmt"
+        "log"
+
+        "github.com/kelseyhightower/envconfig"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+
+        "github.com/davidmontoyago/pulumi-gcp-ai-batch/pkg/gcp"
+)
+
+// Config allows setting the vertex batch prediction job configuration via environment variables
+type Config struct {
+        GCPProject                        string `envconfig:"GCP_PROJECT" required:"true"`
+        GCPRegion                         string `envconfig:"GCP_REGION" required:"true"`
+        ModelDir                          string `envconfig:"MODEL_DIR" required:"false"`
+        ModelName                         string `envconfig:"MODEL_NAME" required:"false"`
+        ModelPredictionInputSchemaPath    string `envconfig:"MODEL_PREDICTION_INPUT_SCHEMA_PATH" required:"false"`
+        ModelPredictionOutputSchemaPath   string `envconfig:"MODEL_PREDICTION_OUTPUT_SCHEMA_PATH" required:"false"`
+        ModelPredictionBehaviorSchemaPath string `envconfig:"MODEL_PREDICTION_BEHAVIOR_SCHEMA_PATH" default:""`
+        ModelBucketBasePath               string `envconfig:"MODEL_BUCKET_BASE_PATH" default:"model/"`
+        ModelImageURL                     string `envconfig:"MODEL_IMAGE_URL" default:"us-docker.pkg.dev/vertex-ai/prediction/tf2-cpu.2-15:latest"`
+        EnablePrivateRegistryAccess       bool   `envconfig:"ENABLE_PRIVATE_REGISTRY_ACCESS" default:"false"`
+        MachineType                       string `envconfig:"MACHINE_TYPE" default:"n1-standard-2"`
+        JobDisplayName                    string `envconfig:"JOB_DISPLAY_NAME" default:""`
+        ModelDisplayName                  string `envconfig:"MODEL_DISPLAY_NAME" default:""`
+
+        // Batch prediction job specific configuration
+        InputDataURI         string `envconfig:"INPUT_DATA_URI" default:"inputs/"`
+        InputFileName        string `envconfig:"INPUT_FILE_NAME" default:"*.jsonl"`
+        InputFormat          string `envconfig:"INPUT_FORMAT" default:"jsonl"`
+        OutputDataURIPrefix  string `envconfig:"OUTPUT_DATA_URI_PREFIX" default:"predictions/"`
+        OutputFormat         string `envconfig:"OUTPUT_FORMAT" default:"jsonl"`
+        StartingReplicaCount int    `envconfig:"STARTING_REPLICA_COUNT" default:"1"`
+        MaxReplicaCount      int    `envconfig:"MAX_REPLICA_COUNT" default:"3"`
+        BatchSize            int    `envconfig:"BATCH_SIZE" default:"0"`
+        AcceleratorType      string `envconfig:"ACCELERATOR_TYPE" default:"ACCELERATOR_TYPE_UNSPECIFIED"`
+        AcceleratorCount     int    `envconfig:"ACCELERATOR_COUNT" default:"1"`
+        RetainJobOnDelete    bool   `envconfig:"RETAIN_JOB_ON_DELETE" default:"false"`
+}
+
+// LoadConfig loads configuration from environment variables
+// All required environment variables must be set or will cause an error
+func LoadConfig() (*Config, error) <span class="cov10" title="6">{
+        var config Config
+
+        err := envconfig.Process("", &amp;config)
+        if err != nil </span><span class="cov4" title="2">{
+                return nil, fmt.Errorf("failed to load configuration from environment variables: %w", err)
+        }</span>
+
+        <span class="cov7" title="4">log.Printf("Configuration loaded successfully:")
+        log.Printf("  GCP Project: %s", config.GCPProject)
+        log.Printf("  GCP Region: %s", config.GCPRegion)
+        log.Printf("  Model Dir: %s", config.ModelDir)
+        log.Printf("  Model Name: %s", config.ModelName)
+        log.Printf("  Model Prediction Input Schema Path: %s", config.ModelPredictionInputSchemaPath)
+        log.Printf("  Model Prediction Output Schema Path: %s", config.ModelPredictionOutputSchemaPath)
+        log.Printf("  Model Prediction Behavior Schema Path: %s", config.ModelPredictionBehaviorSchemaPath)
+        log.Printf("  Model Bucket Base Path: %s", config.ModelBucketBasePath)
+        log.Printf("  Model Image URL: %s", config.ModelImageURL)
+        log.Printf("  Enable Private Registry Access: %t", config.EnablePrivateRegistryAccess)
+        log.Printf("  Machine Type: %s", config.MachineType)
+        log.Printf("  Job Display Name: %s", config.JobDisplayName)
+        log.Printf("  Model Display Name: %s", config.ModelDisplayName)
+        log.Printf("  Input Data URI: %s", config.InputDataURI)
+        log.Printf("  Input File Name: %s", config.InputFileName)
+        log.Printf("  Input Format: %s", config.InputFormat)
+        log.Printf("  Output Data URI Prefix: %s", config.OutputDataURIPrefix)
+        log.Printf("  Output Format: %s", config.OutputFormat)
+        log.Printf("  Starting Replica Count: %d", config.StartingReplicaCount)
+        log.Printf("  Max Replica Count: %d", config.MaxReplicaCount)
+        log.Printf("  Batch Size: %d", config.BatchSize)
+        log.Printf("  Accelerator Type: %s", config.AcceleratorType)
+        log.Printf("  Accelerator Count: %d", config.AcceleratorCount)
+        log.Printf("  Retain Job On Delete: %t", config.RetainJobOnDelete)
+
+        return &amp;config, nil</span>
+}
+
+// ToAIBatchArgs converts the config to AIBatchArgs for use with the Pulumi component
+func (c *Config) ToAIBatchArgs() *gcp.AIBatchArgs <span class="cov1" title="1">{
+        args := &amp;gcp.AIBatchArgs{
+                Project:                         c.GCPProject,
+                Region:                          c.GCPRegion,
+                ModelDir:                        c.ModelDir,
+                ModelName:                       c.ModelName,
+                ModelPredictionInputSchemaPath:  c.ModelPredictionInputSchemaPath,
+                ModelPredictionOutputSchemaPath: c.ModelPredictionOutputSchemaPath,
+                ModelBucketBasePath:             c.ModelBucketBasePath,
+                ModelImageURL:                   pulumi.String(c.ModelImageURL),
+                MachineType:                     pulumi.String(c.MachineType),
+                EnablePrivateRegistryAccess:     c.EnablePrivateRegistryAccess,
+
+                // Batch prediction job specific fields
+                InputDataPath:        c.InputDataURI,
+                InputFormat:          c.InputFormat,
+                InputFileName:        c.InputFileName,
+                OutputDataPath:       pulumi.String(c.OutputDataURIPrefix),
+                OutputFormat:         pulumi.String(c.OutputFormat),
+                StartingReplicaCount: pulumi.Int(c.StartingReplicaCount),
+                MaxReplicaCount:      pulumi.Int(c.MaxReplicaCount),
+                BatchSize:            pulumi.Int(c.BatchSize),
+                AcceleratorType:      pulumi.String(c.AcceleratorType),
+                AcceleratorCount:     pulumi.Int(c.AcceleratorCount),
+                RetainJobOnDelete:    c.RetainJobOnDelete,
+        }
+
+        // Set optional fields only if provided
+        if c.JobDisplayName != "" </span><span class="cov1" title="1">{
+                args.JobDisplayName = pulumi.String(c.JobDisplayName)
+        }</span>
+        <span class="cov1" title="1">if c.ModelDisplayName != "" </span><span class="cov1" title="1">{
+                args.ModelDisplayName = pulumi.String(c.ModelDisplayName)
+        }</span>
+        <span class="cov1" title="1">if c.ModelPredictionBehaviorSchemaPath != "" </span><span class="cov1" title="1">{
+                args.ModelPredictionBehaviorSchemaPath = c.ModelPredictionBehaviorSchemaPath
+        }</span>
+
+        <span class="cov1" title="1">return args</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package gcp
+
+import (
+        "fmt"
+        "time"
+
+        vertexmodeldeployment "github.com/davidmontoyago/pulumi-gcp-vertex-model-deployment/sdk/go/pulumi-gcp-vertex-model-deployment/resources"
+        v1 "github.com/pulumi/pulumi-google-native/sdk/go/google/aiplatform/v1"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// createBatchPredictionJob creates a Vertex AI Batch Prediction Job.
+func (v *AIBatch) createBatchPredictionJob(ctx *pulumi.Context,
+        modelDeployment *vertexmodeldeployment.VertexModelDeployment,
+        inputDataBucketURI pulumi.StringOutput,
+        serviceAccountEmail pulumi.StringOutput) (*v1.BatchPredictionJob, error) <span class="cov10" title="5">{
+
+        dependencies := []pulumi.Resource{v.artifactsBucket}
+        var modelName pulumi.StringOutput
+
+        isCustomModel := modelDeployment != nil
+
+        if isCustomModel </span><span class="cov8" title="4">{
+                dependencies = append(dependencies, modelDeployment)
+                modelName = modelDeployment.ModelName
+        }</span> else<span class="cov1" title="1"> {
+                // if no model deployment, it's a model from the garden
+                modelName = pulumi.String(v.ModelName).ToStringOutput()
+        }</span>
+
+        <span class="cov10" title="5">if v.repoIamMember != nil </span><span class="cov0" title="0">{
+                // wait for IAM binding to access a private registry
+                dependencies = append(dependencies, v.repoIamMember)
+        }</span>
+
+        // Construct the input config
+        <span class="cov10" title="5">inputConfig := &amp;v1.GoogleCloudAiplatformV1BatchPredictionJobInputConfigArgs{
+                InstancesFormat: v.InputFormat,
+                GcsSource: &amp;v1.GoogleCloudAiplatformV1GcsSourceArgs{
+                        Uris: pulumi.StringArray{
+                                // URI to the data just uploaded by this component
+                                pulumi.Sprintf("%s/%s", inputDataBucketURI, v.InputFileName),
+                        },
+                },
+        }
+
+        // Construct the output config
+        outputConfig := &amp;v1.GoogleCloudAiplatformV1BatchPredictionJobOutputConfigArgs{
+                PredictionsFormat: v.OutputFormat,
+                GcsDestination: &amp;v1.GoogleCloudAiplatformV1GcsDestinationArgs{
+                        OutputUriPrefix: pulumi.Sprintf("gs://%s/%s", v.artifactsBucket.Name, v.OutputDataPath),
+                },
+        }
+
+        // Construct dedicated resources for the job
+        dedicatedResources := &amp;v1.GoogleCloudAiplatformV1BatchDedicatedResourcesArgs{
+                MachineSpec: &amp;v1.GoogleCloudAiplatformV1MachineSpecArgs{
+                        MachineType:      v.MachineType,
+                        AcceleratorCount: v.AcceleratorCount,
+                        AcceleratorType: v.AcceleratorType.ApplyT(func(accelType string) v1.GoogleCloudAiplatformV1MachineSpecAcceleratorType </span><span class="cov10" title="5">{
+                                return v1.GoogleCloudAiplatformV1MachineSpecAcceleratorType(accelType)
+                        }</span>).(v1.GoogleCloudAiplatformV1MachineSpecAcceleratorTypeOutput),
+                },
+                StartingReplicaCount: v.StartingReplicaCount,
+                MaxReplicaCount:      v.MaxReplicaCount,
+        }
+
+        <span class="cov10" title="5">batchJobArgs := &amp;v1.BatchPredictionJobArgs{
+                Project:            pulumi.String(v.Project),
+                Location:           pulumi.String(v.Region),
+                DisplayName:        v.JobDisplayName,
+                Model:              modelName, // Use the deployed model name or the name of a model from the garden
+                InputConfig:        inputConfig,
+                OutputConfig:       outputConfig,
+                DedicatedResources: dedicatedResources,
+                ManualBatchTuningParameters: &amp;v1.GoogleCloudAiplatformV1ManualBatchTuningParametersArgs{
+                        BatchSize: v.BatchSize,
+                },
+                Labels: pulumi.ToStringMap(v.Labels),
+        }
+        if isCustomModel </span><span class="cov8" title="4">{
+                batchJobArgs.ServiceAccount = serviceAccountEmail
+        }</span>
+
+        // every pulumi up operation is a new launch
+        <span class="cov10" title="5">jobName := fmt.Sprintf("%s-%d", v.NewResourceName("batch-prediction-job", "", 63), time.Now().UnixMilli())
+
+        batchPredictionJob, err := v1.NewBatchPredictionJob(ctx,
+                jobName,
+                batchJobArgs,
+                pulumi.Parent(v),
+                pulumi.DependsOn(dependencies),
+                pulumi.RetainOnDelete(v.retainJobOnDelete),
+        )
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to create batch prediction job: %w", err)
+        }</span>
+
+        <span class="cov10" title="5">return batchPredictionJob, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package gcp
+
+import (
+        "fmt"
+        "mime"
+        "os"
+        "path/filepath"
+        "strings"
+
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/storage"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// uploadDirectoryToBucket traverses a directory and uploads all files to a GCS bucket.
+func (v *AIBatch) uploadDirectoryToBucket(ctx *pulumi.Context, localDir, baseObjectPath string) ([]pulumi.Resource, error) <span class="cov6" title="10">{
+        if localDir == "" </span><span class="cov1" title="1">{
+                // no model artifacts to upload. skip
+                return []pulumi.Resource{}, nil
+        }</span>
+
+        <span class="cov6" title="9">var bucketObjects []*storage.BucketObject
+
+        err := filepath.Walk(localDir, func(filePath string, info os.FileInfo, err error) error </span><span class="cov10" title="39">{
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("error walking path %s: %w", filePath, err)
+                }</span>
+
+                // Skip directories
+                <span class="cov10" title="39">if info.IsDir() </span><span class="cov7" title="13">{
+                        return nil
+                }</span>
+
+                // Skip hidden files and system files
+                <span class="cov9" title="26">if strings.HasPrefix(info.Name(), ".") </span><span class="cov0" title="0">{
+                        return nil
+                }</span>
+
+                // Calculate relative path from the base directory to preserve directory structure
+                <span class="cov9" title="26">relPath, err := filepath.Rel(localDir, filePath)
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("error calculating relative path: %w", err)
+                }</span>
+
+                // Convert to GCS object key (this preserves the original filename and path structure)
+                <span class="cov9" title="26">gcsObjectName := strings.ReplaceAll(relPath, string(filepath.Separator), "/")
+
+                // Detect content type
+                contentType := detectContentType(filePath)
+
+                // Create a unique resource name by replacing path separators with hyphens
+                resourceName := fmt.Sprintf("file-%s", strings.ReplaceAll(gcsObjectName, "/", "-"))
+                resourceName = strings.ReplaceAll(resourceName, ".", "-")
+
+                // Prepend the base object path if provided
+                if baseObjectPath != "" </span><span class="cov9" title="26">{
+                        gcsObjectName = filepath.Join(baseObjectPath, gcsObjectName)
+                        gcsObjectName = strings.ReplaceAll(gcsObjectName, string(filepath.Separator), "/")
+                }</span>
+
+                // Create BucketObject resource
+                <span class="cov9" title="26">bucketObject, err := storage.NewBucketObject(ctx, resourceName, &amp;storage.BucketObjectArgs{
+                        Name:        pulumi.String(gcsObjectName),
+                        Bucket:      v.artifactsBucket.Name,
+                        Source:      pulumi.NewFileAsset(filePath),
+                        ContentType: pulumi.String(contentType),
+                }, pulumi.Parent(v))
+                if err != nil </span><span class="cov0" title="0">{
+                        return fmt.Errorf("error creating bucket object for %s: %w", filePath, err)
+                }</span>
+
+                <span class="cov9" title="26">bucketObjects = append(bucketObjects, bucketObject)
+
+                return nil</span>
+        })
+
+        <span class="cov6" title="9">if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("error uploading directory %s: %w", localDir, err)
+        }</span>
+
+        <span class="cov6" title="9">uploadedResources := make([]pulumi.Resource, len(bucketObjects))
+        for i, bucketObject := range bucketObjects </span><span class="cov9" title="26">{
+                uploadedResources[i] = bucketObject
+        }</span>
+
+        <span class="cov6" title="9">return uploadedResources, nil</span>
+}
+
+// detectContentType determines the MIME type of a file based on its extension
+func detectContentType(filePath string) string <span class="cov9" title="26">{
+        ext := filepath.Ext(filePath)
+        contentType := mime.TypeByExtension(ext)
+
+        if contentType == "" </span><span class="cov8" title="18">{
+                // Default to binary if type cannot be determined
+                contentType = "application/octet-stream"
+        }</span>
+
+        <span class="cov9" title="26">return contentType</span>
+}
+
+// setupModelBucket creates a bucket for model artifacts and uploads the model directory if any.
+// It returns the GCS URI of the uploaded model artifacts and the uploaded objects for dependency tracking.
+func (v *AIBatch) setupModelBucket(ctx *pulumi.Context, modelDir string, modelBucketBasePath string, labels map[string]string) (pulumi.StringOutput, []pulumi.Resource, error) <span class="cov4" title="5">{
+        // Create the bucket for model artifacts
+        bucketName := v.NewResourceName("vertex-model", "bucket", 63)
+
+        // Merge default labels with provided labels
+        bucketLabels := pulumi.StringMap{
+                "purpose": pulumi.String("model-storage"),
+        }
+
+        // Add user-provided labels
+        for key, value := range labels </span><span class="cov4" title="4">{
+                bucketLabels[key] = pulumi.String(value)
+        }</span>
+
+        <span class="cov4" title="5">artifactsBucket, err := storage.NewBucket(ctx, bucketName, &amp;storage.BucketArgs{
+                Name:         pulumi.String(bucketName),
+                Location:     pulumi.String(v.Region),
+                Project:      pulumi.String(v.Project),
+                ForceDestroy: pulumi.Bool(true), // Model data is part of the pipeline, safe to implode.
+                // Enable Uniform Bucket Level Access (UBLA) for enhanced security
+                // This is required for SBOMs and prevents ACL-based access control
+                UniformBucketLevelAccess: pulumi.Bool(true),
+                Versioning: &amp;storage.BucketVersioningArgs{
+                        Enabled: pulumi.Bool(true), // Enable versioning for audit trail
+                },
+                Labels: bucketLabels,
+        }, pulumi.Parent(v))
+        if err != nil </span><span class="cov0" title="0">{
+                return pulumi.StringOutput{}, nil, fmt.Errorf("failed to create artifacts bucket: %w", err)
+        }</span>
+        <span class="cov4" title="5">v.artifactsBucket = artifactsBucket
+
+        // No luck with https://github.com/pulumi/pulumi-synced-folder /o\
+
+        // Upload the model artifacts, if any
+        uploadedObjects, err := v.uploadDirectoryToBucket(ctx, modelDir, modelBucketBasePath)
+        if err != nil </span><span class="cov0" title="0">{
+                return pulumi.StringOutput{}, nil, fmt.Errorf("failed to upload model artifacts: %w", err)
+        }</span>
+
+        <span class="cov4" title="5">modelArtifactsURI := pulumi.Sprintf("gs://%s/%s", artifactsBucket.Name, modelBucketBasePath)
+
+        return modelArtifactsURI, uploadedObjects, nil</span>
+}
+
+// uploadInputDataToBucket uploads the input data to the bucket.
+func (v *AIBatch) uploadInputDataToBucket(ctx *pulumi.Context, inputDataDir string, inputDataBasePath string) (pulumi.StringOutput, []pulumi.Resource, error) <span class="cov4" title="5">{
+        uploadedDataObjects, err := v.uploadDirectoryToBucket(ctx, inputDataDir, inputDataBasePath)
+        if err != nil </span><span class="cov0" title="0">{
+                return pulumi.StringOutput{}, nil, fmt.Errorf("failed to upload input data to bucket: %w", err)
+        }</span>
+
+        <span class="cov4" title="5">inputDataBucketURI := pulumi.Sprintf("gs://%s/%s", v.artifactsBucket.Name, inputDataBasePath)
+
+        return inputDataBucketURI, uploadedDataObjects, nil</span>
+}
+
+// collectBucketObjectNames collects the names of the uploaded model artifacts and data objects.
+func collectBucketObjectNames(
+        uploadedModelArtifacts []pulumi.Resource,
+        uploadedDataObjects []pulumi.Resource,
+) pulumi.StringArrayOutput <span class="cov4" title="5">{
+        uploadedObjectNames := pulumi.StringArray{}
+
+        for _, resource := range uploadedModelArtifacts </span><span class="cov7" title="16">{
+                if bucketObject, ok := resource.(*storage.BucketObject); ok </span><span class="cov7" title="16">{
+                        uploadedObjectNames = append(uploadedObjectNames, bucketObject.Name.ApplyT(func(name string) string </span><span class="cov7" title="16">{
+                                return name
+                        }</span>).(pulumi.StringOutput))
+                }
+        }
+
+        <span class="cov4" title="5">for _, resource := range uploadedDataObjects </span><span class="cov6" title="10">{
+                if bucketObject, ok := resource.(*storage.BucketObject); ok </span><span class="cov6" title="10">{
+                        uploadedObjectNames = append(uploadedObjectNames, bucketObject.Name.ApplyT(func(name string) string </span><span class="cov6" title="10">{
+                                return name
+                        }</span>).(pulumi.StringOutput))
+                }
+        }
+
+        <span class="cov4" title="5">return uploadedObjectNames.ToStringArrayOutput()</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package gcp
+
+import (
+        vertexmodeldeployment "github.com/davidmontoyago/pulumi-gcp-vertex-model-deployment/sdk/go/pulumi-gcp-vertex-model-deployment/resources"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// deployModel deploys the model to Vertex AI
+// for batch prediction jobs, we only need the model, not an endpoint
+func (v *AIBatch) deployModel(ctx *pulumi.Context, modelArtifactsURI pulumi.StringOutput, serviceAccountEmail pulumi.StringOutput, uploadedObjects []pulumi.Resource) (*vertexmodeldeployment.VertexModelDeployment, error) <span class="cov10" title="4">{
+        modelDeploymentArgs := &amp;vertexmodeldeployment.VertexModelDeploymentArgs{
+                ProjectId:                      pulumi.String(v.Project),
+                Region:                         pulumi.String(v.Region),
+                ModelArtifactsBucketUri:        modelArtifactsURI,
+                ModelImageUrl:                  v.ModelImageURL,
+                ModelPredictionInputSchemaUri:  pulumi.Sprintf("%s/%s", modelArtifactsURI, v.ModelPredictionInputSchemaPath),
+                ModelPredictionOutputSchemaUri: pulumi.Sprintf("%s/%s", modelArtifactsURI, v.ModelPredictionOutputSchemaPath),
+                ServiceAccount:                 serviceAccountEmail,
+                // TODO make me configurable
+                PredictRoute: pulumi.String("/predict"),
+                HealthRoute:  pulumi.String("/health"),
+        }
+        if v.ModelPredictionBehaviorSchemaPath != "" </span><span class="cov0" title="0">{
+                modelDeploymentArgs.ModelPredictionBehaviorSchemaUri = pulumi.Sprintf("%s/%s", modelArtifactsURI, v.ModelPredictionBehaviorSchemaPath)
+        }</span>
+
+        // Include dependencies on both the artifacts bucket and uploaded model artifacts
+        <span class="cov10" title="4">dependencies := []pulumi.Resource{v.artifactsBucket}
+        dependencies = append(dependencies, uploadedObjects...)
+
+        return vertexmodeldeployment.NewVertexModelDeployment(ctx,
+                v.NewResourceName("vertex-model-deployment", "", 63),
+                modelDeploymentArgs,
+                pulumi.Parent(v),
+                pulumi.DependsOn(dependencies),
+        )</span>
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package gcp
+
+import (
+        "fmt"
+
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/artifactregistry"
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/projects"
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/serviceaccount"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// grantModelIAMRoles grants necessary IAM roles to the model service account.
+func (v *AIBatch) grantModelIAMRoles(ctx *pulumi.Context, serviceAccountEmail pulumi.StringOutput) ([]*projects.IAMMember, error) <span class="cov5" title="4">{
+        // IAM roles specific to what the batch prediction job needs to operate
+        roles := []string{
+                "roles/storage.bucketViewer",    // List and get buckets
+                "roles/storage.objectCreator",   // For writing prediction results to GCS
+                "roles/logging.logWriter",       // For writing logs during prediction
+                "roles/monitoring.metricWriter", // For writing custom metrics
+                "roles/aiplatform.user",         // For accessing Vertex AI resources
+        }
+
+        iamMembers := make([]*projects.IAMMember, len(roles))
+        for roleIndex, role := range roles </span><span class="cov10" title="20">{
+                bindingName := v.NewResourceName(fmt.Sprintf("model-sa-iam-%s", role), "", 63)
+                member, err := projects.NewIAMMember(ctx, bindingName, &amp;projects.IAMMemberArgs{
+                        Project: pulumi.String(v.Project),
+                        Role:    pulumi.String(role),
+                        Member:  pulumi.Sprintf("serviceAccount:%s", serviceAccountEmail),
+                }, pulumi.Parent(v))
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, fmt.Errorf("failed to create IAM member for role %s: %w", role, err)
+                }</span>
+                <span class="cov10" title="20">iamMembers[roleIndex] = member</span>
+        }
+
+        <span class="cov5" title="4">return iamMembers, nil</span>
+}
+
+// createModelServiceAccount creates a service account for Vertex AI operations.
+func (v *AIBatch) createModelServiceAccount(ctx *pulumi.Context) (pulumi.StringOutput, error) <span class="cov5" title="4">{
+        accountID := v.NewResourceName("model-account", "", 30)
+
+        modelServiceAccount, err := serviceaccount.NewAccount(ctx, v.NewResourceName("model-account", "", 63), &amp;serviceaccount.AccountArgs{
+                Project:     pulumi.String(v.Project),
+                AccountId:   pulumi.String(accountID),
+                DisplayName: pulumi.Sprintf("%s Vertex AI Service Account", v.ModelDisplayName),
+                Description: pulumi.String("Service account for deployed model operations"),
+        }, pulumi.Parent(v))
+        if err != nil </span><span class="cov0" title="0">{
+                return pulumi.StringOutput{}, fmt.Errorf("failed to create model service account: %w", err)
+        }</span>
+
+        <span class="cov5" title="4">return modelServiceAccount.Email, nil</span>
+}
+
+func (v *AIBatch) setupCustomModelIAM(ctx *pulumi.Context, args *AIBatchArgs) (pulumi.StringOutput, []*projects.IAMMember, *artifactregistry.RepositoryIamMember, error) <span class="cov5" title="4">{
+        modelServiceAccountEmail, err := v.createModelServiceAccount(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return pulumi.StringOutput{}, nil, nil, fmt.Errorf("failed to create model service account: %w", err)
+        }</span>
+
+        // Grant necessary IAM roles to the model service account
+        <span class="cov5" title="4">iamMembers, err := v.grantModelIAMRoles(ctx, modelServiceAccountEmail)
+        if err != nil </span><span class="cov0" title="0">{
+                return pulumi.StringOutput{}, nil, nil, fmt.Errorf("failed to grant model IAM roles: %w", err)
+        }</span>
+
+        <span class="cov5" title="4">var repoIamMember *artifactregistry.RepositoryIamMember
+        if args.EnablePrivateRegistryAccess </span><span class="cov0" title="0">{
+                repoIamMember, err = v.grantRegistryIAMAccess(ctx, modelServiceAccountEmail)
+                if err != nil </span><span class="cov0" title="0">{
+                        return pulumi.StringOutput{}, nil, nil, fmt.Errorf("failed to grant registry IAM access: %w", err)
+                }</span>
+        }
+
+        <span class="cov5" title="4">return modelServiceAccountEmail, iamMembers, repoIamMember, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file6" style="display: none">package gcp
+
+import (
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// Helper functions for setting default values
+func setDefaultString(input pulumi.StringInput, defaultValue string) pulumi.StringOutput <span class="cov10" title="35">{
+        if input == nil </span><span class="cov8" title="23">{
+                return pulumi.String(defaultValue).ToStringOutput()
+        }</span>
+
+        <span class="cov7" title="12">return input.ToStringOutput()</span>
+}
+
+func setDefaultInt(input pulumi.IntInput, defaultValue int) pulumi.IntOutput <span class="cov8" title="20">{
+        if input == nil </span><span class="cov7" title="14">{
+                return pulumi.Int(defaultValue).ToIntOutput()
+        }</span>
+
+        <span class="cov5" title="6">return input.ToIntOutput()</span>
+}
+</pre>
+		
+		<pre class="file" id="file7" style="display: none">package gcp
+
+import (
+        "fmt"
+        "strings"
+
+        "github.com/pulumi/pulumi-gcp/sdk/v8/go/gcp/artifactregistry"
+        "github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+// grantRegistryIAMAccess grants the SA access to the registry source of the model docker image.
+func (v *AIBatch) grantRegistryIAMAccess(ctx *pulumi.Context, serviceAccountEmail pulumi.StringOutput) (*artifactregistry.RepositoryIamMember, error) <span class="cov0" title="0">{
+        modelImageRepoName := v.ModelImageURL.ApplyT(func(url string) string </span><span class="cov0" title="0">{
+                return strings.Split(url, "/")[2]
+        }</span>).(pulumi.StringOutput)
+
+        <span class="cov0" title="0">bindingName := v.NewResourceName("model-registry-access", "iam-member", 63)
+        repoMember, err := artifactregistry.NewRepositoryIamMember(ctx, bindingName, &amp;artifactregistry.RepositoryIamMemberArgs{
+                Repository: modelImageRepoName,
+                Location:   pulumi.String(v.Region),
+                Project:    pulumi.String(v.Project),
+                Role:       pulumi.String("roles/artifactregistry.reader"),
+                Member:     pulumi.Sprintf("serviceAccount:%s", serviceAccountEmail),
+        }, pulumi.Parent(v))
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to grant registry IAM access: %w", err)
+        }</span>
+
+        <span class="cov0" title="0">return repoMember, nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
